@@ -1,12 +1,34 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "buildDate": "2026-12-12",
   "changelog": [
-    { "version": "1.5.0", "changes": "Version liegt in version.json statt in index.js" },
-    { "version": "1.4.0", "changes": "HTML/CSS überarbeitet; Versionsleiste und Vorschlagsliste in HTML/CSS; ARIA-Attribute" },
-    { "version": "1.3.0", "changes": "Versionsanzeige als graue Leiste am unteren Bildschirmrand" },
-    { "version": "1.2.0", "changes": "Dynamische Vorschläge beim Tippen (String Matching)" },
-    { "version": "1.1.0", "changes": "Zentrale normalize()-Funktion, Top-5-Vorschläge (localStorage)" },
-    { "version": "1.0.0", "changes": "Basis-Suche nach Produkt und Bundesland" }
+    {
+      "version": "1.5.1",
+      "changes": "Nicht gefundenes Produkt wird als zentrierte Meldung angezeigt"
+    },
+    {
+      "version": "1.5.0",
+      "changes": "Version liegt in version.json statt in index.js"
+    },
+    {
+      "version": "1.4.0",
+      "changes": "HTML/CSS überarbeitet; Versionsleiste und Vorschlagsliste in HTML/CSS; ARIA-Attribute"
+    },
+    {
+      "version": "1.3.0",
+      "changes": "Versionsanzeige als graue Leiste am unteren Bildschirmrand"
+    },
+    {
+      "version": "1.2.0",
+      "changes": "Dynamische Vorschläge beim Tippen (String Matching)"
+    },
+    {
+      "version": "1.1.0",
+      "changes": "Zentrale normalize()-Funktion, Top-5-Vorschläge (localStorage)"
+    },
+    {
+      "version": "1.0.0",
+      "changes": "Basis-Suche nach Produkt und Bundesland"
+    }
   ]
 }
