@@ -12,6 +12,8 @@ const binImageElement = document.getElementById("binImage");
 const instructionsList = document.getElementById("instructionsList");
 const defaultView = document.getElementById("defaultView");
 const resultView = document.getElementById("resultView");
+const defaultViewText = document.getElementById("defaultViewText");
+const DEFAULT_VIEW_MESSAGE = defaultViewText.textContent; // Standardtext aus dem HTML
 
 const SEARCH_COUNTS_KEY = "trennklar_searchCounts";
 const MAX_TOP_PRODUCTS = 5;
@@ -312,7 +314,7 @@ function searchProduct(product, state) {
 
   // Produkt nicht gefunden
   if (!foundProduct) {
-    showError("Produkt wurde nicht gefunden.");
+    showDefaultView("Das Produkt wurde nicht gefunden");
     return;
   }
 
@@ -366,8 +368,9 @@ function showError(message) {
   instructionsList.innerHTML = "";
 }
 
-// Default-Fenster anzeigen
-function showDefaultView() {
+// Default-Fenster anzeigen (optional mit eigener, zentrierter Meldung)
+function showDefaultView(message = DEFAULT_VIEW_MESSAGE) {
+  defaultViewText.textContent = message;
   defaultView.classList.remove("hidden");
   resultView.classList.add("hidden");
 }
