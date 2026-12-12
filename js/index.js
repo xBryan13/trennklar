@@ -1,3 +1,14 @@
+/*
+ * Trennklar – index.js
+ *
+ * Changelog
+ * 1.2.0  Versionsanzeige, dynamische Vorschläge beim Tippen (String Matching)
+ * 1.1.0  Zentrale normalize()-Funktion, Top-5-Vorschläge (localStorage)
+ * 1.0.0  Basis-Suche nach Produkt und Bundesland
+ */
+const APP_VERSION = "1.2.0";
+const APP_BUILD_DATE = "2026-12-12";
+
 const searchForm = document.getElementById("productSearchBar");
 const productInput = document.getElementById("productInput");
 const statesDropdown = document.getElementById("states");
@@ -9,9 +20,36 @@ const defaultView = document.getElementById("defaultView");
 const resultView = document.getElementById("resultView");
 
 const SEARCH_COUNTS_KEY = "trennklar_searchCounts";
-const MAX_SUGGESTIONS = 5;
+const MAX_TOP_PRODUCTS = 5;
+const MAX_MATCHES = 8;
 
 let trashData = [];
+
+/* ---------- Version ---------- */
+
+// Version in Konsole ausgeben und im DOM hinterlegen
+function showVersion() {
+  console.log(`Trennklar v${APP_VERSION} (${APP_BUILD_DATE})`);
+  document.documentElement.dataset.version = APP_VERSION;
+
+  // Existiert im HTML ein Element mit id="appVersion", wird es befüllt.
+  // Andernfalls wird ein kleines Badge unten rechts eingefügt.
+  let badge = document.getElementById("appVersion");
+
+  if (!badge) {
+    badge = document.createElement("div");
+    badge.id = "appVersion";
+    badge.style.cssText =
+      "position:fixed;right:8px;bottom:8px;font-size:12px;opacity:.6;" +
+      "pointer-events:none;z-index:1000;";
+    document.body.appendChild(badge);
+  }
+
+  badge.textContent = `v${APP_VERSION}`;
+  badge.title = `Build vom ${APP_BUILD_DATE}`;
+}
+
+/* ---------- Normalisierung ---------- */
 
 // Text vereinheitlichen: alles klein, getrimmt, mehrfache Leerzeichen zu einem
 function normalize(text) {
@@ -53,15 +91,53 @@ function getTopProducts() {
   const top = Object.entries(counts)
     .filter(([name]) => knownNames.includes(name))
     .sort((a, b) => b[1] - a[1])
-    .slice(0, MAX_SUGGESTIONS)
+    .slice(0, MAX_TOP_PRODUCTS)
     .map(([name]) => name);
 
   for (const name of knownNames) {
-    if (top.length >= MAX_SUGGESTIONS) break;
+    if (top.length >= MAX_TOP_PRODUCTS) break;
     if (!top.includes(name)) top.push(name);
   }
 
   return top;
+}
+
+/* ---------- String Matching für Vorschläge ---------- */
+
+// Passt ein Produkt zur Eingabe? Gibt einen Score zurück (kleiner = besser) oder null.
+//   0 = Produktname beginnt mit Eingabe
+//   1 = ein Wort im Produktnamen beginnt mit Eingabe
+//   2 = ein Suchbegriff beginnt mit Eingabe
+//   3 = Produktname enthält Eingabe
+//   4 = ein Suchbegriff enthält Eingabe
+function getMatchScore(item, query) {
+  if (item._name.startsWith(query)) return 0;
+  if (item._name.split(" ").some(word => word.startsWith(query))) return 1;
+  if (item._terms.some(term => term.startsWith(query))) return 2;
+  if (item._name.includes(query)) return 3;
+  if (item._terms.some(term => term.includes(query))) return 4;
+  return null;
+}
+
+// Passende Produkte für die Eingabe, sortiert nach Score, dann nach Suchhäufigkeit
+function getMatches(query) {
+  const counts = getSearchCounts();
+
+  return trashData
+    .map(item => ({ item, score: getMatchScore(item, query) }))
+    .filter(entry => entry.score !== null)
+    .sort((a, b) =>
+      a.score - b.score ||
+      (counts[b.item.productName] || 0) - (counts[a.item.productName] || 0) ||
+      a.item.productName.localeCompare(b.item.productName, "de")
+    )
+    .slice(0, MAX_MATCHES)
+    .map(({ item }) => {
+      // Position der Eingabe im Produktnamen für die Hervorhebung
+      const lower = item.productName.toLocaleLowerCase("de");
+      const start = lower.length === item.productName.length ? lower.indexOf(query) : -1;
+      return { name: item.productName, matchStart: start, matchLength: query.length };
+    });
 }
 
 /* ---------- Vorschlagsliste ---------- */
@@ -83,7 +159,8 @@ suggestionStyle.textContent = `
     box-sizing: border-box;
   }
   .suggestions[hidden] { display: none; }
-  .suggestions .suggestions-title {
+  .suggestions .suggestions-title,
+  .suggestions .suggestions-empty {
     padding: 4px 12px;
     font-size: 0.75rem;
     color: #777;
@@ -93,7 +170,8 @@ suggestionStyle.textContent = `
     padding: 8px 12px;
     cursor: pointer;
   }
-  .suggestions li[role="option"]:hover {
+  .suggestions li[role="option"]:hover,
+  .suggestions li[role="option"].active {
     background: #eee;
   }
 `;
@@ -111,32 +189,71 @@ if (getComputedStyle(productInput.parentElement).position === "static") {
   productInput.parentElement.style.position = "relative";
 }
 
+let activeIndex = -1;
+
 function hideSuggestions() {
   suggestionsList.hidden = true;
+  activeIndex = -1;
+}
+
+// Eintrag per Tastatur markieren
+function setActive(index) {
+  const options = suggestionsList.querySelectorAll('li[role="option"]');
+  options.forEach(option => option.classList.remove("active"));
+  activeIndex = index;
+  if (options[index]) options[index].classList.add("active");
+}
+
+// Name mit hervorgehobenem Treffer in ein Listenelement schreiben
+function renderLabel(listItem, entry) {
+  const { name, matchStart, matchLength } = entry;
+
+  if (matchStart < 0) {
+    listItem.textContent = name;
+    return;
+  }
+
+  const strong = document.createElement("strong");
+  strong.textContent = name.slice(matchStart, matchStart + matchLength);
+
+  listItem.append(
+    name.slice(0, matchStart),
+    strong,
+    name.slice(matchStart + matchLength)
+  );
 }
 
 function showSuggestions() {
-  const topProducts = getTopProducts();
+  const query = normalize(productInput.value);
 
-  if (topProducts.length === 0) {
+  // Leere Eingabe: Top 5, sonst: Treffer zur Eingabe
+  const entries = query
+    ? getMatches(query)
+    : getTopProducts().map(name => ({ name, matchStart: -1, matchLength: 0 }));
+
+  // Noch keine Daten geladen
+  if (trashData.length === 0) {
     hideSuggestions();
     return;
   }
 
   suggestionsList.innerHTML = "";
+  activeIndex = -1;
 
   const title = document.createElement("li");
-  title.className = "suggestions-title";
+  title.className = entries.length === 0 ? "suggestions-empty" : "suggestions-title";
   title.setAttribute("role", "presentation");
-  title.textContent = "Häufig gesucht";
+  title.textContent = entries.length === 0
+    ? "Keine passenden Produkte"
+    : query ? "Vorschläge" : "Häufig gesucht";
   suggestionsList.appendChild(title);
 
-  topProducts.forEach(name => {
+  entries.forEach(entry => {
     const item = document.createElement("li");
     item.setAttribute("role", "option");
-    item.textContent = name;
+    renderLabel(item, entry);
     item.addEventListener("click", () => {
-      productInput.value = name;
+      productInput.value = entry.name;
       hideSuggestions();
       searchForm.requestSubmit();
     });
@@ -156,19 +273,35 @@ suggestionsList.addEventListener("mousedown", event => event.preventDefault());
 
 productInput.addEventListener("focus", showSuggestions);
 productInput.addEventListener("click", () => {
-  if (suggestionsList.hidden && !productInput.value) showSuggestions();
+  if (suggestionsList.hidden) showSuggestions();
 });
 productInput.addEventListener("blur", hideSuggestions);
-productInput.addEventListener("input", () => {
-  // Vorschläge nur bei leerem Input anzeigen
-  if (productInput.value) {
-    hideSuggestions();
-  } else {
-    showSuggestions();
-  }
-});
+productInput.addEventListener("input", showSuggestions);
+
 productInput.addEventListener("keydown", event => {
-  if (event.key === "Escape") hideSuggestions();
+  if (event.key === "Escape") {
+    hideSuggestions();
+    return;
+  }
+
+  if (suggestionsList.hidden) {
+    if (event.key === "ArrowDown") showSuggestions();
+    return;
+  }
+
+  const options = suggestionsList.querySelectorAll('li[role="option"]');
+  if (options.length === 0) return;
+
+  if (event.key === "ArrowDown") {
+    event.preventDefault();
+    setActive((activeIndex + 1) % options.length);
+  } else if (event.key === "ArrowUp") {
+    event.preventDefault();
+    setActive((activeIndex - 1 + options.length) % options.length);
+  } else if (event.key === "Enter" && activeIndex >= 0) {
+    event.preventDefault();
+    options[activeIndex].click();
+  }
 });
 
 /* ---------- Daten & Suche ---------- */
@@ -313,5 +446,6 @@ statesDropdown.addEventListener("change", function () {
 });
 
 // Initialisierung
+showVersion();
 showDefaultView();
 loadTrashData();
